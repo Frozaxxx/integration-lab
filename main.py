@@ -4,12 +4,14 @@ import os
 import sqlite3
 from pathlib import Path
 
-from course_api import APIError, CourseAPI
-from storage import export_csv, synchronize
+from parts_sync.application import export_report, synchronize
+from parts_sync.infrastructure.course_api import APIError, CourseAPI
+from parts_sync.infrastructure.csv_report import CsvReport
+from parts_sync.infrastructure.sqlite_inventory import SQLiteInventory
 
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_URL = "http://77.67.89.207:8080"
+DEFAULT_URL = "http://92.255.174.57:8080"
 
 
 def load_config():
@@ -38,15 +40,15 @@ def main():
         api = CourseAPI(config.get("API_URL", DEFAULT_URL), config.get("API_USERNAME", ""),
                         config.get("API_PASSWORD", ""), student_id)
         data_dir = ROOT / "data" / f"student{student_id}"
-        db_path = data_dir / "history.sqlite3"
+        repository = SQLiteInventory(data_dir / "history.sqlite3")
         csv_path = data_dir / "spares.csv"
         if args.command in {"run", "sync"}:
-            count, added, changed, removed = synchronize(db_path, api.spares)
-            print(f"CMS: {count} деталей. Добавлено: {added}, обновлено или возвращено: {changed}, "
-                  f"выбыло: {removed}.", flush=True)
+            sync = synchronize(api, repository)
+            print(f"Деталей в CMS: {sync.current}. Добавлено: {sync.added}. "
+                  f"Обновлено или возвращено: {sync.updated}. Выбыло: {sync.removed}.", flush=True)
         if args.command in {"run", "export", "upload"}:
-            payload, count = export_csv(db_path, csv_path)
-            print(f"CSV: {count} деталей → {csv_path}", flush=True)
+            payload, count = export_report(repository, CsvReport(csv_path))
+            print(f"Деталей в CSV: {count}. Файл: {csv_path}", flush=True)
             if args.command != "export":
                 print(json.dumps(api.upload(payload), ensure_ascii=False, indent=2))
         if args.command == "result":

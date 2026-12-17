@@ -5,8 +5,10 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from ..domain import Spare
 
-CSV_COLUMNS = (
+
+API_FIELDS = (
     "spareCode", "spareName", "spareDescription", "spareType",
     "spareStatus", "price", "quantity", "updatedAt",
 )
@@ -55,7 +57,7 @@ class CourseAPI:
                 raise APIError(f"{method} {path}: API вернул некорректный JSON") from None
             time.sleep(2 ** attempt)
 
-    def spares(self):
+    def spares(self) -> dict[str, Spare]:
         self._require_credentials()
         credentials = f"{self.username}:{self.password}".encode("utf-8")
         basic_token = base64.b64encode(credentials).decode("ascii")
@@ -69,9 +71,9 @@ class CourseAPI:
             if not batch:
                 return records
             for item in batch:
-                if not isinstance(item, dict) or not all(field in item for field in CSV_COLUMNS):
+                if not isinstance(item, dict) or not all(field in item for field in API_FIELDS):
                     raise APIError(f"CMS: неполная запись на странице {page}")
-                row = tuple(item[field] for field in CSV_COLUMNS)
+                row = tuple(item[field] for field in API_FIELDS)
                 code = row[0]
                 if (
                     not isinstance(code, str) or not code.strip()
@@ -82,7 +84,7 @@ class CourseAPI:
                     raise APIError(f"CMS: неверные типы полей на странице {page}")
                 if code in records:
                     raise APIError(f"CMS: повторный код детали на странице {page}. Повторите синхронизацию.")
-                records[code] = row
+                records[code] = Spare(*row)
             page += 1
 
     def _require_credentials(self):
